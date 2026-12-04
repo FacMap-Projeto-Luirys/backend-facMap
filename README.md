@@ -168,12 +168,13 @@ Respostas que não existem no JSON, perguntas obrigatórias em branco ou uma op�
 
 ## 7. Estágios em tecnologia (Adzuna)
 
-A aba **Vagas** do painel mostra, além das oportunidades da FACAPE, estágios em tecnologia de outros sites, buscados na [API da Adzuna](https://developer.adzuna.com) (`app/services/jobs.py`):
+A página **Vagas** (link no menu da landing) e a aba Vagas do painel mostram estágios em tecnologia de outros sites, buscados na [API da Adzuna](https://developer.adzuna.com) (`app/services/jobs.py`):
 
-- A busca roda no backend, para a chave não ir para o navegador. A rota exige login, para ninguém gastar o limite da chave de fora do app.
+- A busca roda no backend, para a chave não ir para o navegador. A rota é pública, porque a página de vagas também é aberta a visitantes.
+- Para visitantes não gastarem o limite da chave, a resposta sai com `Cache-Control: s-maxage=3600, stale-while-revalidate=21600`: a CDN da Vercel guarda a lista por 1 hora e o backend só é chamado de novo depois disso.
 - São duas buscas por estágio: uma no Brasil todo, na categoria de TI (até duas páginas, 100 anúncios), e outra num raio de 25 km de Petrolina, que pega também Juazeiro, porque as poucas vagas da região sumiriam entre as do país inteiro.
 - A Adzuna devolve estágios de todas as áreas, e a categoria de TI dela também traz estágios de Direito ou Compras em empresas de tecnologia. Por isso o filtro é feito aqui: entra a vaga com um termo de tecnologia no título ("TI", "desenvolvimento de software", "suporte técnico"...), ou com o curso pedido na descrição ("Ciência da Computação", "Sistemas de Informação"...). Palavras mais amplas no título ("tecnologia", "suporte", "dados") só contam quando a vaga está na categoria de TI.
-- Cada vaga vem com o estado (`state`), para o filtro por estado do painel.
+- Cada vaga vem com o estado (`state`), para o filtro por estado.
 - O resultado fica em memória por 6 horas (o plano gratuito limita as requisições). Se a Adzuna falhar, a rota usa a última lista que tiver; sem nenhuma, responde `503`.
 - Sem `ADZUNA_APP_ID` e `ADZUNA_APP_KEY`, a rota responde `configured: false` e o painel avisa que as vagas de outros sites não estão disponíveis.
 
@@ -183,7 +184,7 @@ Os termos de uso da Adzuna pedem que cada vaga exibida mostre a palavra "Adzuna"
 
 | Método | Rota                | Protegida | Descrição                                     |
 | ------ | ------------------- | --------- | --------------------------------------------- |
-| GET    | `/jobs/internships` | **sim**   | Estágios em tecnologia (da região primeiro)   |
+| GET    | `/jobs/internships` | não       | Estágios em tecnologia (da região primeiro)   |
 
 ## 8. Orientações para quem for desenvolver
 
