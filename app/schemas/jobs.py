@@ -8,6 +8,7 @@ class ExternalJob(BaseModel):
     title: str
     company: str | None
     location: str | None
+    state: str | None = None  # para o filtro por estado
     description: str
     url: str
     created: datetime | None

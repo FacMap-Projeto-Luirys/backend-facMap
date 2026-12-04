@@ -4,8 +4,9 @@ Estágios em tecnologia de outros sites, pela API da Adzuna (https://developer.a
 A busca roda aqui no backend, para a chave da Adzuna não ir para o navegador, e o resultado fica em
 memória por algumas horas, porque o plano gratuito da Adzuna limita o número de requisições.
 
-A Adzuna devolve estágios de todas as áreas: o filtro de tecnologia é feito aqui, pelo título e pela
-categoria da vaga (e, na descrição, só por termos que não deixam dúvida).
+A Adzuna devolve estágios de todas as áreas: o filtro de tecnologia é feito aqui, pelo título e pelo
+curso pedido na descrição. A categoria de TI da Adzuna sozinha não basta, porque ela também traz estágios
+de Direito, Compras ou Psicologia em empresas de tecnologia.
 """
 
 import asyncio
@@ -23,14 +24,17 @@ from app.core.config import get_settings
 
 logger = logging.getLogger("facmap")
 
-SEARCH_URL = "https://api.adzuna.com/v1/api/jobs/br/search/1"
+SEARCH_URL = "https://api.adzuna.com/v1/api/jobs/br/search/{page}"
 CACHE_SECONDS = 6 * 60 * 60
-MAX_JOBS = 60
+PAGE_SIZE = 50
+MAX_JOBS = 100
 
 # A Adzuna junta as palavras de what_or com OU: com e sem acento, para não depender de como a vaga foi escrita.
 INTERNSHIP_TERMS = "estágio estagio estagiário estagiario estagiária estagiaria"
-# Petrolina e Juazeiro (BA), as cidades da FACAPE e da vizinhança.
+# Petrolina e Juazeiro (BA), as cidades da FACAPE e da vizinhança: um raio de 25 km de Petrolina cobre as duas.
 REGION_CITIES = ("petrolina", "juazeiro")
+REGION_CENTER = "Petrolina"
+REGION_KM = 25
 
 
 def normalize(text: str) -> str:
@@ -54,7 +58,7 @@ INTERNSHIP = re.compile(r"(?<![a-z0-9])estagi")  # estágio, estagiário, estagi
 # "dados" (proteção de dados), "redes" (redes sociais), "suporte" (ao cliente), "data" (de início),
 # "desenvolvimento" (treinamento e desenvolvimento, no RH).
 TECH_TITLE = _words(
-    r"ti", r"t\.i\.?", r"tecnologia da informacao", r"informatica", r"computacao", r"ciencia da computacao",
+    r"ti", r"t\.i\.?", r"it", r"tecnologia da informacao", r"information technology", r"informatica", r"computacao", r"ciencia da computacao",
     r"sistemas de informacao", r"analise de sistemas", r"analista de sistemas", r"engenharia de software",
     r"software", r"desenvolvimento de (sistemas|software|aplicacoes|aplicativos)", r"desenvolvedor[a]?",
     r"programacao", r"programador[a]?", r"dev", r"devops",
@@ -75,13 +79,33 @@ TECH_DESCRIPTION = _words(
 REMOTE = _words(r"remoto", r"remota", r"home office", r"home-office", r"teletrabalho", r"100% online", r"anywhere")
 
 
+# Palavras do título que também aparecem fora da tecnologia ("suporte" ao cliente, "infraestrutura" de obras,
+# "sistemas" de gestão): só contam quando a própria Adzuna pôs a vaga na categoria de TI.
+TECH_TITLE_IN_IT = _words(r"tecnologia", r"infraestrutura", r"suporte", r"sistemas", r"dados", r"soc")
+
+
 def is_tech(job: dict[str, Any]) -> bool:
+    """Tecnologia no título; ou o curso pedido na descrição; ou, na categoria de TI, uma palavra mais ampla no título.
+
+    A categoria sozinha não basta, nem um termo de TI solto na descrição: as duas coisas aparecem em estágios
+    de Direito ou de Engenharia Civil que citam o "software" usado na empresa.
+    """
+    title = normalize(clean(job.get("title")))
+    if TECH_TITLE.search(title):
+        return True
+    if TECH_DESCRIPTION.search(normalize(clean(job.get("description")))):
+        return True
     category = job.get("category") or {}
-    if category.get("tag") == "it-jobs" or re.search(r"\b(ti|it)\b", normalize(category.get("label") or "")):
-        return True
-    if TECH_TITLE.search(normalize(clean(job.get("title")))):
-        return True
-    return bool(TECH_DESCRIPTION.search(normalize(clean(job.get("description")))))
+    in_it = category.get("tag") == "it-jobs" or re.search(r"\b(ti|it)\b", normalize(category.get("label") or ""))
+    return bool(in_it and TECH_TITLE_IN_IT.search(title))
+
+
+def state_of(location: dict[str, Any]) -> str | None:
+    """A Adzuna manda location.area como ["Brasil", região, estado, cidade, ...]; o estado vem às vezes como "Estado de X"."""
+    area = location.get("area") or []
+    if len(area) < 3 or not area[2]:
+        return None
+    return re.sub(r"^estado d[aeo]s? ", "", clean(area[2]), flags=re.IGNORECASE) or None
 
 
 def to_job(job: dict[str, Any]) -> dict[str, Any]:
@@ -93,6 +117,7 @@ def to_job(job: dict[str, Any]) -> dict[str, Any]:
         "title": clean(job.get("title")),
         "company": clean((job.get("company") or {}).get("display_name")) or None,
         "location": clean(location.get("display_name")) or None,
+        "state": state_of(location),
         "description": clean(job.get("description")),
         # A candidatura passa pela Adzuna (os termos de uso pedem o link dela, não o do anunciante).
         "url": job.get("redirect_url"),
@@ -113,18 +138,18 @@ def _client() -> httpx.AsyncClient:
     return httpx.AsyncClient(timeout=8.0, headers={"Accept": "application/json"})
 
 
-async def _search(client: httpx.AsyncClient, **params: Any) -> list[dict[str, Any]]:
+async def _search(client: httpx.AsyncClient, page: int = 1, **params: Any) -> list[dict[str, Any]]:
     settings = get_settings()
     query = {
         "app_id": settings.adzuna_app_id,
         "app_key": settings.adzuna_app_key,
         "what_or": INTERNSHIP_TERMS,
-        "results_per_page": 50,
+        "results_per_page": PAGE_SIZE,
         "sort_by": "date",
         "content-type": "application/json",
         **params,
     }
-    res = await client.get(SEARCH_URL, params=query)
+    res = await client.get(SEARCH_URL.format(page=page), params=query)
     res.raise_for_status()
     return res.json().get("results") or []
 
@@ -134,17 +159,27 @@ async def _fetch() -> list[dict[str, Any]]:
 
         async def technology() -> list[dict[str, Any]]:
             # Primeiro só na categoria de TI; se a Adzuna recusar a categoria, busca sem ela (o filtro daqui garante a área).
+            params: dict[str, Any] = {"category": "it-jobs", "max_days_old": 45}
             try:
-                return await _search(client, category="it-jobs", max_days_old=45)
+                first = await _search(client, **params)
             except httpx.HTTPStatusError as e:
                 if e.response.status_code not in (400, 404):
                     raise
-                return await _search(client, max_days_old=45)
+                params.pop("category")
+                first = await _search(client, **params)
+            if len(first) < PAGE_SIZE:
+                return first
+            # Página cheia: busca mais uma. Se ela falhar, fica só com a primeira.
+            try:
+                return [*first, *await _search(client, page=2, **params)]
+            except httpx.HTTPError as e:
+                logger.warning("Adzuna: página 2 falhou (%s)", _describe(e))
+                return first
 
         async def region() -> list[dict[str, Any]]:
-            # Petrolina tem poucas vagas: a busca da região é separada para elas não sumirem entre as do país inteiro.
+            # A região tem poucas vagas: a busca dela é separada para elas não sumirem entre as do país inteiro.
             try:
-                return await _search(client, where="Petrolina", max_days_old=60)
+                return await _search(client, where=REGION_CENTER, distance=REGION_KM, max_days_old=60)
             except httpx.HTTPError as e:
                 logger.warning("Adzuna: busca da região falhou (%s)", _describe(e))
                 return []
