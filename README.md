@@ -23,7 +23,7 @@ app/
   main.py              Inicializa o FastAPI, CORS, rotas e o /health
   database.py          Conexão com o banco (engine, sessão e dependência DbSession)
   init_db.py           Cria as tabelas que ainda não existem (python -m app.init_db)
-  models/              Tabelas do banco (User, Assessment)
+  models/              Tabelas do banco (User, Assessment, Progress, SavedJob)
   core/
     config.py          Configurações lidas do .env
     security.py        Hash de senha e criação/validação do JWT
@@ -34,6 +34,8 @@ app/
     users.py           /users/me (dados, nome e senha)
     assessment.py      /assessment/...
     jobs.py            /jobs/internships
+    progress.py        /progress (tarefas marcadas na trilha)
+    saved_jobs.py      /saved-jobs (vagas salvas)
   services/
     assessment.py      Cálculo do resultado da avaliação
     jobs.py            Estágios em tecnologia da Adzuna (busca, filtro e cache)
@@ -186,7 +188,24 @@ Os termos de uso da Adzuna pedem que cada vaga exibida mostre a palavra "Adzuna"
 | ------ | ------------------- | --------- | --------------------------------------------- |
 | GET    | `/jobs/internships` | não       | Estágios em tecnologia (da região primeiro)   |
 
-## 8. Orientações para quem for desenvolver
+## 8. Progresso da trilha e vagas salvas
+
+O progresso da trilha (as tarefas da semana e as etapas do PDI que o aluno marcou) e as vagas salvas ficam no banco, para o aluno encontrar tudo em qualquer navegador ou celular. Antes, o progresso ficava só no navegador.
+
+- **Progresso** (tabela `progress`, uma linha por aluno): o frontend manda a lista inteira de itens marcados a cada mudança. Quando o aluno ainda não tem nada salvo (`updated_at: null`), o frontend envia o que estava só no navegador, então quem já usava o app não perde o que marcou.
+- **Vagas salvas** (tabela `saved_jobs`): oportunidades da FACAPE (`facape`) e estágios do mercado (`adzuna`). A vaga guarda título, empresa, local, link e o começo da descrição, porque o anúncio da Adzuna sai da busca depois de algumas semanas. No máximo 100 por aluno; salvar de novo a mesma vaga não duplica.
+
+As duas tabelas são novas: depois de atualizar o código, rode `python -m app.init_db` com a `DATABASE_URL` do Supabase para criá-las (as tabelas que já existem não são alteradas).
+
+| Método | Rota                             | Protegida | Descrição                                                       |
+| ------ | -------------------------------- | --------- | --------------------------------------------------------------- |
+| GET    | `/progress`                      | **sim**   | Itens marcados (`checklist`) e `updated_at`                     |
+| PUT    | `/progress`                      | **sim**   | Substitui os itens marcados (`{"checklist": {"c1": true}}`)     |
+| GET    | `/saved-jobs`                    | **sim**   | Vagas salvas, da mais recente para a mais antiga                |
+| PUT    | `/saved-jobs/{source}/{job_id}`  | **sim**   | Salva a vaga (`title`, `company`, `location`, `url`, `description`) |
+| DELETE | `/saved-jobs/{source}/{job_id}`  | **sim**   | Remove a vaga das salvas                                        |
+
+## 9. Orientações para quem for desenvolver
 
 - Não coloquem todas as funcionalidades dentro do `main.py`.
 - Modelem as tabelas em `app/models/`.
@@ -196,7 +215,7 @@ Os termos de uso da Adzuna pedem que cada vaga exibida mostre a palavra "Adzuna"
 - Usem nomes claros para arquivos, funções e variáveis.
 - Antes de criar uma nova funcionalidade, verifiquem se já existe algum arquivo responsável por ela.
 
-## 9. Trabalho em equipe e GitHub
+## 10. Trabalho em equipe e GitHub
 
 Cada integrante deve trabalhar, de preferência, em uma branch própria. Antes de começar a desenvolver, atualizem o projeto com as alterações mais recentes. Ao terminar uma funcionalidade, façam um commit explicando brevemente o que foi alterado.
 
