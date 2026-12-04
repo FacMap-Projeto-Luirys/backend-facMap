@@ -8,7 +8,7 @@ from sqlalchemy.exc import OperationalError
 
 from app.core.config import get_settings
 from app.database import DbSession
-from app.routes import assessment, auth, users
+from app.routes import assessment, auth, jobs, users
 
 logger = logging.getLogger("facmap")
 
@@ -28,6 +28,7 @@ app.add_middleware(
 app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(assessment.router)
+app.include_router(jobs.router)
 
 DB_UNAVAILABLE = "Banco de dados indisponível. Tente novamente em instantes."
 

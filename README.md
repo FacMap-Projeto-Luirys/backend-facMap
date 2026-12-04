@@ -31,10 +31,12 @@ app/
   schemas/             Schemas Pydantic (entrada e saída da API)
   routes/
     auth.py            /auth/register, /auth/login, /auth/token
-    users.py           /users/me
+    users.py           /users/me (dados, nome e senha)
     assessment.py      /assessment/...
+    jobs.py            /jobs/internships
   services/
     assessment.py      Cálculo do resultado da avaliação
+    jobs.py            Estágios em tecnologia da Adzuna (busca, filtro e cache)
   data/
     assessment.json    Perguntas, pesos e resultados da avaliação
 ```
@@ -88,6 +90,8 @@ A Vercel detecta o FastAPI sozinha (`app/main.py`) e instala o `requirements.txt
 | `DATABASE_URL`   | URL do Supabase, "Transaction pooler" (porta 6543)                          |
 | `JWT_SECRET_KEY` | Uma chave forte (a mesma de antes, para não derrubar quem já está logado)   |
 | `CORS_ORIGINS`   | `https://frontend-fac-map.vercel.app`                                       |
+| `ADZUNA_APP_ID`  | Opcional: "Application ID" da Adzuna (estágios do painel, seção 7)          |
+| `ADZUNA_APP_KEY` | Opcional: "Application Key" da Adzuna                                       |
 
 Depois de mudar variáveis, faça um **Redeploy**. No projeto do frontend, `VITE_API_URL` deve apontar para a URL do backend (também com redeploy, porque o valor entra no build).
 
@@ -99,6 +103,8 @@ Depois de mudar variáveis, faça um **Redeploy**. No projeto do frontend, `VITE
 | POST   | `/auth/login`    | não       | Login com JSON (`email`, `password`)                            |
 | POST   | `/auth/token`    | não       | Login via formulário OAuth2 (usado pelo `/docs`)                |
 | GET    | `/users/me`      | **sim**   | Dados do usuário logado                                         |
+| PATCH  | `/users/me`      | **sim**   | Altera o nome (`name`)                                          |
+| POST   | `/users/me/password` | **sim** | Troca a senha (`current_password`, `new_password`)            |
 
 O login e o cadastro respondem com:
 
@@ -160,7 +166,25 @@ Exemplo de envio:
 
 Respostas que não existem no JSON, perguntas obrigatórias em branco ou uma opção exclusiva combinada com outras retornam `422` com a mensagem do problema.
 
-## 7. Orientações para quem for desenvolver
+## 7. Estágios em tecnologia (Adzuna)
+
+A aba **Vagas** do painel mostra, além das oportunidades da FACAPE, estágios em tecnologia de outros sites, buscados na [API da Adzuna](https://developer.adzuna.com) (`app/services/jobs.py`):
+
+- A busca roda no backend, para a chave não ir para o navegador. A rota exige login, para ninguém gastar o limite da chave de fora do app.
+- São duas buscas por estágio: uma no Brasil todo, na categoria de TI, e outra em Petrolina, porque as poucas vagas da região sumiriam entre as do país inteiro.
+- A Adzuna devolve estágios de todas as áreas. O filtro de tecnologia é feito aqui, pelo título, pela categoria e pelo curso pedido na descrição.
+- O resultado fica em memória por 6 horas (o plano gratuito limita as requisições). Se a Adzuna falhar, a rota usa a última lista que tiver; sem nenhuma, responde `503`.
+- Sem `ADZUNA_APP_ID` e `ADZUNA_APP_KEY`, a rota responde `configured: false` e o painel avisa que as vagas de outros sites não estão disponíveis.
+
+Para ativar: crie a conta em [developer.adzuna.com](https://developer.adzuna.com), copie o "Application ID" e a "Application Key" para o `.env` (e para as variáveis do projeto na Vercel, com redeploy).
+
+Os termos de uso da Adzuna pedem que cada vaga exibida mostre a palavra "Adzuna" com link para o site dela, e que a candidatura passe pelo link da própria Adzuna (`redirect_url`). O frontend já faz as duas coisas. O uso gratuito vale para projetos pessoais e acadêmicos; uso comercial precisa de licença da Adzuna.
+
+| Método | Rota                | Protegida | Descrição                                     |
+| ------ | ------------------- | --------- | --------------------------------------------- |
+| GET    | `/jobs/internships` | **sim**   | Estágios em tecnologia (da região primeiro)   |
+
+## 8. Orientações para quem for desenvolver
 
 - Não coloquem todas as funcionalidades dentro do `main.py`.
 - Modelem as tabelas em `app/models/`.
@@ -170,7 +194,7 @@ Respostas que não existem no JSON, perguntas obrigatórias em branco ou uma op�
 - Usem nomes claros para arquivos, funções e variáveis.
 - Antes de criar uma nova funcionalidade, verifiquem se já existe algum arquivo responsável por ela.
 
-## 8. Trabalho em equipe e GitHub
+## 9. Trabalho em equipe e GitHub
 
 Cada integrante deve trabalhar, de preferência, em uma branch própria. Antes de começar a desenvolver, atualizem o projeto com as alterações mais recentes. Ao terminar uma funcionalidade, façam um commit explicando brevemente o que foi alterado.
 
