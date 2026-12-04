@@ -27,6 +27,25 @@ class UserLogin(BaseModel):
         return v.strip().lower()
 
 
+class UserUpdate(BaseModel):
+    """Dados que o próprio usuário pode alterar na tela de configurações."""
+
+    name: str = Field(min_length=2, max_length=100)
+
+    @field_validator("name")
+    @classmethod
+    def strip_name(cls, v: str) -> str:
+        v = v.strip()
+        if len(v) < 2:
+            raise ValueError("Informe seu nome.")
+        return v
+
+
+class PasswordChange(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=6, max_length=128)
+
+
 class UserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
