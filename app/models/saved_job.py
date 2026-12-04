@@ -8,10 +8,10 @@ from app.models.types import UTCDateTime, utcnow
 
 
 class SavedJob(Base):
-    """Vaga que o aluno salvou: uma oportunidade da FACAPE ou um estágio do mercado (Adzuna).
+    """Vaga que o aluno salvou: uma oportunidade da FACAPE ou um estágio da lista de vagas do mercado.
 
     `data` guarda em JSON (texto) o que a lista de salvas mostra: título, empresa, local, link e o começo da
-    descrição. A vaga da Adzuna sai da busca depois de algumas semanas, e a salva continua aparecendo.
+    descrição. Se a vaga sair do catálogo do frontend, a salva continua aparecendo com esses dados.
     """
 
     __tablename__ = "saved_jobs"
@@ -23,7 +23,7 @@ class SavedJob(Base):
         Integer,
         ForeignKey("users.id", name="saved_jobs_userId_fkey", ondelete="CASCADE", onupdate="CASCADE"),
     )
-    source: Mapped[str] = mapped_column(Text)  # "facape" ou "adzuna"
+    source: Mapped[str] = mapped_column(Text)  # "facape" ou "mercado"
     job_id: Mapped[str] = mapped_column("jobId", Text)
     data: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(

@@ -33,12 +33,10 @@ app/
     auth.py            /auth/register, /auth/login, /auth/token
     users.py           /users/me (dados, nome e senha)
     assessment.py      /assessment/...
-    jobs.py            /jobs/internships
     progress.py        /progress (tarefas marcadas na trilha)
     saved_jobs.py      /saved-jobs (vagas salvas)
   services/
     assessment.py      Cálculo do resultado da avaliação
-    jobs.py            Estágios em tecnologia da Adzuna (busca, filtro e cache)
   data/
     assessment.json    Perguntas, pesos e resultados da avaliação
 ```
@@ -92,8 +90,6 @@ A Vercel detecta o FastAPI sozinha (`app/main.py`) e instala o `requirements.txt
 | `DATABASE_URL`   | URL do Supabase, "Transaction pooler" (porta 6543)                          |
 | `JWT_SECRET_KEY` | Uma chave forte (a mesma de antes, para não derrubar quem já está logado)   |
 | `CORS_ORIGINS`   | `https://frontend-fac-map.vercel.app`                                       |
-| `ADZUNA_APP_ID`  | Opcional: "Application ID" da Adzuna (estágios do painel, seção 7)          |
-| `ADZUNA_APP_KEY` | Opcional: "Application Key" da Adzuna                                       |
 
 Depois de mudar variáveis, faça um **Redeploy**. No projeto do frontend, `VITE_API_URL` deve apontar para a URL do backend (também com redeploy, porque o valor entra no build).
 
@@ -168,32 +164,12 @@ Exemplo de envio:
 
 Respostas que não existem no JSON, perguntas obrigatórias em branco ou uma opção exclusiva combinada com outras retornam `422` com a mensagem do problema.
 
-## 7. Estágios em tecnologia (Adzuna)
-
-A página **Vagas** (link no menu da landing) e a aba Vagas do painel mostram estágios em tecnologia de outros sites, buscados na [API da Adzuna](https://developer.adzuna.com) (`app/services/jobs.py`):
-
-- A busca roda no backend, para a chave não ir para o navegador. A rota é pública, porque a página de vagas também é aberta a visitantes.
-- Para visitantes não gastarem o limite da chave, a resposta sai com `Cache-Control: s-maxage=3600, stale-while-revalidate=21600`: a CDN da Vercel guarda a lista por 1 hora e o backend só é chamado de novo depois disso.
-- São duas buscas por estágio: uma no Brasil todo, na categoria de TI (até duas páginas, 100 anúncios), e outra num raio de 25 km de Petrolina, que pega também Juazeiro, porque as poucas vagas da região sumiriam entre as do país inteiro.
-- A Adzuna devolve estágios de todas as áreas, e a categoria de TI dela também traz estágios de Direito ou Compras em empresas de tecnologia. Por isso o filtro é feito aqui: entra a vaga com um termo de tecnologia no título ("TI", "desenvolvimento de software", "suporte técnico"...), ou com o curso pedido na descrição ("Ciência da Computação", "Sistemas de Informação"...). Palavras mais amplas no título ("tecnologia", "suporte", "dados") só contam quando a vaga está na categoria de TI.
-- Cada vaga vem com o estado (`state`), para o filtro por estado.
-- O resultado fica em memória por 6 horas (o plano gratuito limita as requisições). Se a Adzuna falhar, a rota usa a última lista que tiver; sem nenhuma, responde `503`.
-- Sem `ADZUNA_APP_ID` e `ADZUNA_APP_KEY`, a rota responde `configured: false` e o painel avisa que as vagas de outros sites não estão disponíveis.
-
-Para ativar: crie a conta em [developer.adzuna.com](https://developer.adzuna.com), copie o "Application ID" e a "Application Key" para o `.env` (e para as variáveis do projeto na Vercel, com redeploy).
-
-Os termos de uso da Adzuna pedem que cada vaga exibida mostre a palavra "Adzuna" com link para o site dela, e que a candidatura passe pelo link da própria Adzuna (`redirect_url`). O frontend já faz as duas coisas. O uso gratuito vale para projetos pessoais e acadêmicos; uso comercial precisa de licença da Adzuna.
-
-| Método | Rota                | Protegida | Descrição                                     |
-| ------ | ------------------- | --------- | --------------------------------------------- |
-| GET    | `/jobs/internships` | não       | Estágios em tecnologia (da região primeiro)   |
-
-## 8. Progresso da trilha e vagas salvas
+## 7. Progresso da trilha e vagas salvas
 
 O progresso da trilha (as tarefas da semana e as etapas do PDI que o aluno marcou) e as vagas salvas ficam no banco, para o aluno encontrar tudo em qualquer navegador ou celular. Antes, o progresso ficava só no navegador.
 
 - **Progresso** (tabela `progress`, uma linha por aluno): o frontend manda a lista inteira de itens marcados a cada mudança. Quando o aluno ainda não tem nada salvo (`updated_at: null`), o frontend envia o que estava só no navegador, então quem já usava o app não perde o que marcou.
-- **Vagas salvas** (tabela `saved_jobs`): oportunidades da FACAPE (`facape`) e estágios do mercado (`adzuna`). A vaga guarda título, empresa, local, link e o começo da descrição, porque o anúncio da Adzuna sai da busca depois de algumas semanas. No máximo 100 por aluno; salvar de novo a mesma vaga não duplica.
+- **Vagas salvas** (tabela `saved_jobs`): oportunidades da FACAPE (`facape`) e estágios da lista de vagas do mercado (`mercado`). As vagas do mercado são fictícias e ficam no frontend (`src/data/jobs.ts`); o backend não busca vagas em outros sites. A vaga salva guarda título, empresa, local, link e o começo da descrição, para continuar aparecendo mesmo se sair do catálogo. No máximo 100 por aluno; salvar de novo a mesma vaga não duplica. Vagas salvas com uma origem que não existe mais (as da Adzuna, que o app usava antes) não aparecem na lista nem contam no limite.
 
 As duas tabelas são novas: depois de atualizar o código, rode `python -m app.init_db` com a `DATABASE_URL` do Supabase para criá-las (as tabelas que já existem não são alteradas).
 
@@ -205,7 +181,7 @@ As duas tabelas são novas: depois de atualizar o código, rode `python -m app.i
 | PUT    | `/saved-jobs/{source}/{job_id}`  | **sim**   | Salva a vaga (`title`, `company`, `location`, `url`, `description`) |
 | DELETE | `/saved-jobs/{source}/{job_id}`  | **sim**   | Remove a vaga das salvas                                        |
 
-## 9. Orientações para quem for desenvolver
+## 8. Orientações para quem for desenvolver
 
 - Não coloquem todas as funcionalidades dentro do `main.py`.
 - Modelem as tabelas em `app/models/`.
@@ -215,7 +191,7 @@ As duas tabelas são novas: depois de atualizar o código, rode `python -m app.i
 - Usem nomes claros para arquivos, funções e variáveis.
 - Antes de criar uma nova funcionalidade, verifiquem se já existe algum arquivo responsável por ela.
 
-## 10. Trabalho em equipe e GitHub
+## 9. Trabalho em equipe e GitHub
 
 Cada integrante deve trabalhar, de preferência, em uma branch própria. Antes de começar a desenvolver, atualizem o projeto com as alterações mais recentes. Ao terminar uma funcionalidade, façam um commit explicando brevemente o que foi alterado.
 

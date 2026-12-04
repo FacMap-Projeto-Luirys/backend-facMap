@@ -1,9 +1,11 @@
 from datetime import datetime
-from typing import Literal
+from typing import Literal, get_args
 
 from pydantic import BaseModel, Field, field_validator
 
-JobSource = Literal["facape", "adzuna"]
+# "facape": oportunidade do catálogo da FACAPE; "mercado": estágio da lista de vagas (fictícias) do frontend.
+JobSource = Literal["facape", "mercado"]
+JOB_SOURCES: tuple[str, ...] = get_args(JobSource)
 
 
 class SavedJobData(BaseModel):

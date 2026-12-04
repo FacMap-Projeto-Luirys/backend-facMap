@@ -16,10 +16,6 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173"
     # Opcional: libera também as URLs de preview da Vercel, ex.: https://frontend-fac-map-.*\.vercel\.app
     cors_origin_regex: str | None = None
-    # Opcional: chave da API da Adzuna (https://developer.adzuna.com) para os estágios em tecnologia do painel.
-    # Sem ela, a rota /jobs/internships responde configured=false e o painel mostra só as vagas da FACAPE.
-    adzuna_app_id: str | None = None
-    adzuna_app_key: str | None = None
 
     @property
     def cors_origin_list(self) -> list[str]:
